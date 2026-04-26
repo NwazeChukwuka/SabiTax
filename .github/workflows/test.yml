@@ -1,0 +1,49 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  flutter-quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@v3
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Flutter analyze
+        run: flutter analyze
+
+      - name: Unit tests
+        run: flutter test test
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: v1.x
+
+      - name: Run PIT Tests
+        run: deno test --allow-env --allow-read supabase/functions/pit-calculator/test.ts
+
+      - name: Run CIT Tests
+        run: deno test --allow-env --allow-read supabase/functions/calculate-cit/test.ts
+
+      - name: Build web release for budgets
+        run: flutter build web --release
+
+      - name: Enforce performance budgets
+        run: dart run scripts/check_performance_budgets.dart
+
+      - name: Integration smoke test (web chrome)
+        run: flutter test integration_test -d chrome

@@ -1,0 +1,47 @@
+name: sabi_tax
+description: A comprehensive tax management platform for Nigeria.
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.3.6
+  riverpod_annotation: ^2.1.1
+  go_router: ^10.0.0
+  supabase_flutter: ^1.10.15
+  freezed_annotation: ^2.4.1
+  json_annotation: ^4.8.1
+  intl: ^0.18.1
+  fl_chart: ^0.63.0
+  glassmorphism: ^3.0.0
+  google_fonts: ^5.1.0
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  connectivity_plus: ^4.0.1
+  uuid: ^3.0.7
+  share_plus: ^7.1.0
+  sentry_flutter: ^7.10.0
+  mixpanel_flutter: ^2.2.1
+  file_picker: ^8.0.7
+  pdf: ^3.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  build_runner: ^2.4.6
+  riverpod_generator: ^2.2.3
+  freezed: ^2.4.2
+  json_serializable: ^6.7.1
+  hive_generator: ^2.0.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/SabiTax.webp
+    - assets/SabiTax1.webp
+    - assets/legal/

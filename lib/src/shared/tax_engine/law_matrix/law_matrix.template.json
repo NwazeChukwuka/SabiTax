@@ -1,0 +1,85 @@
+{
+  "version": "1.0.0",
+  "jurisdiction": "NG",
+  "notes": "Template for versioned law packs. Replace placeholder figures with gazetted values before production.",
+  "regimes": [
+    {
+      "regime_key": "legacy",
+      "display_name": "Legacy Regime (pre-2026)",
+      "effective_from": "1900-01-01",
+      "effective_to": "2025-12-31",
+      "pit": {
+        "bands": [
+          { "limit": 300000, "rate": 0.07, "label": "First 300k" },
+          { "limit": 300000, "rate": 0.11, "label": "Next 300k" },
+          { "limit": 500000, "rate": 0.15, "label": "Next 500k" },
+          { "limit": 500000, "rate": 0.19, "label": "Next 500k" },
+          { "limit": 1600000, "rate": 0.21, "label": "Next 1.6m" },
+          { "limit": null, "rate": 0.24, "label": "Above 3.2m" }
+        ],
+        "reliefs": {
+          "cra_percent": 0.20,
+          "cra_additional_percent": 0.01,
+          "cra_fixed_floor": 200000
+        },
+        "citations": [
+          "Personal Income Tax Act (legacy)"
+        ]
+      },
+      "cit": {
+        "small_company_turnover_max": 25000000,
+        "medium_company_turnover_max": 100000000,
+        "rates": {
+          "small": 0.0,
+          "medium": 0.20,
+          "large": 0.30
+        },
+        "minimum_tax_rate": 0.005
+      },
+      "vat": {
+        "standard_rate": 0.075
+      },
+      "cgt": {
+        "rate": 0.10
+      }
+    },
+    {
+      "regime_key": "nta_2025",
+      "display_name": "Nigeria Tax Act 2025 (effective 2026+)",
+      "effective_from": "2026-01-01",
+      "effective_to": null,
+      "pit": {
+        "bands": [
+          { "limit": 800000, "rate": 0.00, "label": "Band 1" },
+          { "limit": 2200000, "rate": 0.15, "label": "Band 2" },
+          { "limit": 9000000, "rate": 0.18, "label": "Band 3" },
+          { "limit": 13000000, "rate": 0.21, "label": "Band 4" },
+          { "limit": 25000000, "rate": 0.23, "label": "Band 5" },
+          { "limit": null, "rate": 0.25, "label": "Band 6" }
+        ],
+        "reliefs": {
+          "rent_relief_percent": 0.20,
+          "rent_relief_cap": 500000
+        },
+        "citations": [
+          "Nigeria Tax Act 2025 (PIT schedule - verify gazette)"
+        ]
+      },
+      "cit": {
+        "small_company_turnover_max": 50000000,
+        "rate_standard": 0.30,
+        "development_levy_rate": 0.04,
+        "minimum_etr_rate": 0.15,
+        "minimum_etr_turnover_threshold": 20000000000
+      },
+      "vat": {
+        "standard_rate": 0.075,
+        "fiscalization_required": true
+      },
+      "cgt": {
+        "individual_linked_to_pit": true,
+        "corporate_linked_to_cit": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# Build and tooling
+.dart_tool/
+.packages
+build/
+
+# Flutter ephemeral
+**/ios/Flutter/.last_build_id
+
+# Local env
+.env
+
+# Living planning doc (local working tracker)
+docs/production_readiness_checklist.md
+
+# Non-code project docs (not required for runtime/build)
+docs/engineering/
+docs/security/
+docs/openapi.yaml
