@@ -111,6 +111,47 @@ class WorkflowService {
   WorkflowService(this._client);
   final SupabaseClient _client;
 
+  Future<String> _requireRoleForOrg({
+    required String orgId,
+    required Set<String> allowedRoles,
+  }) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw Exception('No authenticated user.');
+    final rows = await _client
+        .from('profiles')
+        .select('org_id, role')
+        .eq('id', userId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) {
+      throw Exception('Profile not found.');
+    }
+    final row = Map<String, dynamic>.from(rows.first as Map);
+    final role = row['role']?.toString() ?? '';
+    final profileOrgId = row['org_id']?.toString() ?? '';
+    if (profileOrgId != orgId || !allowedRoles.contains(role)) {
+      throw Exception('You do not have permission to perform this action.');
+    }
+    return userId;
+  }
+
+  Future<void> _logAudit({
+    required String orgId,
+    required String actionType,
+    required String targetResource,
+    required String severity,
+    required Map<String, dynamic> metadata,
+    required String createdBy,
+  }) async {
+    await _client.from('compliance_audit_logs').insert({
+      'org_id': orgId,
+      'action_type': actionType,
+      'target_resource': targetResource,
+      'severity': severity,
+      'metadata': metadata,
+      'created_by': createdBy,
+    });
+  }
+
   Future<void> createWorkflowRequest({
     required String orgId,
     required String workflowType,
@@ -119,6 +160,10 @@ class WorkflowService {
     required String createdBy,
     String? dueAt,
   }) async {
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     final rows = await _client
         .from('workflow_requests')
         .insert({
@@ -145,6 +190,19 @@ class WorkflowService {
       'status': 'open',
       'sla_due_at': sla.toIso8601String(),
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'workflow_request_created',
+      targetResource: 'workflow_requests',
+      severity: 'medium',
+      metadata: {
+        'workflow_type': workflowType,
+        'title': title,
+        'owner_role': ownerRole,
+        'workflow_id': workflowId,
+      },
+      createdBy: actorId,
+    );
   }
 
   Future<void> setWorkflowStatus({
@@ -152,20 +210,74 @@ class WorkflowService {
     required String status,
     required String reviewerId,
   }) async {
+    final rows = await _client
+        .from('workflow_requests')
+        .select('org_id, status')
+        .eq('id', workflowId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) {
+      throw Exception('Workflow request not found.');
+    }
+    final row = Map<String, dynamic>.from(rows.first as Map);
+    final orgId = row['org_id']?.toString() ?? '';
+    final previousStatus = row['status']?.toString() ?? '';
+    await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin'},
+    );
     await _client.from('workflow_requests').update({
       'status': status,
       'reviewed_at': DateTime.now().toIso8601String(),
       'reviewed_by': reviewerId,
     }).eq('id', workflowId);
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'workflow_status_changed',
+      targetResource: 'workflow_requests',
+      severity: status == 'rejected' ? 'high' : 'medium',
+      metadata: {
+        'workflow_id': workflowId,
+        'from_status': previousStatus,
+        'to_status': status,
+      },
+      createdBy: reviewerId,
+    );
   }
 
   Future<void> setTaskStatus({
     required String taskId,
     required String status,
   }) async {
+    final rows = await _client
+        .from('task_inbox')
+        .select('org_id, status')
+        .eq('id', taskId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) {
+      throw Exception('Task not found.');
+    }
+    final row = Map<String, dynamic>.from(rows.first as Map);
+    final orgId = row['org_id']?.toString() ?? '';
+    final previousStatus = row['status']?.toString() ?? '';
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant', 'employee', 'agent'},
+    );
     await _client.from('task_inbox').update({
       'status': status,
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', taskId);
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'task_status_changed',
+      targetResource: 'task_inbox',
+      severity: 'low',
+      metadata: {
+        'task_id': taskId,
+        'from_status': previousStatus,
+        'to_status': status,
+      },
+      createdBy: actorId,
+    );
   }
 }

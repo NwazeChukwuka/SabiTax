@@ -37,12 +37,16 @@ class DpiaRecord {
   final String riskLevel;
   final String status;
   final String? dueDate;
+  final String? ownerUserId;
+  final String escalationLevel;
 
   const DpiaRecord({
     required this.id,
     required this.processingActivity,
     required this.riskLevel,
     required this.status,
+    this.ownerUserId,
+    this.escalationLevel = 'normal',
     this.dueDate,
   });
 
@@ -52,6 +56,8 @@ class DpiaRecord {
       processingActivity: map['processing_activity']?.toString() ?? '',
       riskLevel: map['risk_level']?.toString() ?? 'medium',
       status: map['status']?.toString() ?? 'draft',
+      ownerUserId: map['owner_user_id']?.toString(),
+      escalationLevel: map['escalation_level']?.toString() ?? 'normal',
       dueDate: map['due_date']?.toString(),
     );
   }
@@ -89,6 +95,8 @@ class ComplianceAuditRecord {
   final String targetResource;
   final String severity;
   final String createdAt;
+  final String? createdBy;
+  final Map<String, dynamic> metadata;
 
   const ComplianceAuditRecord({
     required this.id,
@@ -96,6 +104,8 @@ class ComplianceAuditRecord {
     required this.targetResource,
     required this.severity,
     required this.createdAt,
+    this.createdBy,
+    this.metadata = const {},
   });
 
   factory ComplianceAuditRecord.fromMap(Map<String, dynamic> map) {
@@ -104,6 +114,49 @@ class ComplianceAuditRecord {
       actionType: map['action_type']?.toString() ?? '',
       targetResource: map['target_resource']?.toString() ?? '',
       severity: map['severity']?.toString() ?? 'medium',
+      createdAt: map['created_at']?.toString() ?? '',
+      createdBy: map['created_by']?.toString(),
+      metadata: Map<String, dynamic>.from((map['metadata'] as Map?) ?? const {}),
+    );
+  }
+}
+
+class ComplianceExceptionRecord {
+  final String id;
+  final String resourceType;
+  final String? resourceId;
+  final String reason;
+  final String status;
+  final String? requestedBy;
+  final String? approvedBy;
+  final String? approvedAt;
+  final String? expiresAt;
+  final String createdAt;
+
+  const ComplianceExceptionRecord({
+    required this.id,
+    required this.resourceType,
+    required this.reason,
+    required this.status,
+    required this.createdAt,
+    this.resourceId,
+    this.requestedBy,
+    this.approvedBy,
+    this.approvedAt,
+    this.expiresAt,
+  });
+
+  factory ComplianceExceptionRecord.fromMap(Map<String, dynamic> map) {
+    return ComplianceExceptionRecord(
+      id: map['id']?.toString() ?? '',
+      resourceType: map['resource_type']?.toString() ?? '',
+      resourceId: map['resource_id']?.toString(),
+      reason: map['reason']?.toString() ?? '',
+      status: map['status']?.toString() ?? 'pending',
+      requestedBy: map['requested_by']?.toString(),
+      approvedBy: map['approved_by']?.toString(),
+      approvedAt: map['approved_at']?.toString(),
+      expiresAt: map['expires_at']?.toString(),
       createdAt: map['created_at']?.toString() ?? '',
     );
   }
@@ -115,6 +168,8 @@ class IncidentAlertRecord {
   final String severity;
   final String status;
   final String createdAt;
+  final String? ownerUserId;
+  final String escalationLevel;
 
   const IncidentAlertRecord({
     required this.id,
@@ -122,6 +177,8 @@ class IncidentAlertRecord {
     required this.severity,
     required this.status,
     required this.createdAt,
+    this.ownerUserId,
+    this.escalationLevel = 'normal',
   });
 
   factory IncidentAlertRecord.fromMap(Map<String, dynamic> map) {
@@ -131,6 +188,8 @@ class IncidentAlertRecord {
       severity: map['severity']?.toString() ?? 'medium',
       status: map['status']?.toString() ?? 'open',
       createdAt: map['created_at']?.toString() ?? '',
+      ownerUserId: map['owner_user_id']?.toString(),
+      escalationLevel: map['escalation_level']?.toString() ?? 'normal',
     );
   }
 }
@@ -140,12 +199,16 @@ class ComplianceSummary {
   final int openDpia;
   final int retentionPolicies;
   final int openIncidents;
+  final int healthScore;
+  final int healthDelta;
 
   const ComplianceSummary({
     required this.consents,
     required this.openDpia,
     required this.retentionPolicies,
     required this.openIncidents,
+    required this.healthScore,
+    required this.healthDelta,
   });
 }
 
@@ -174,7 +237,7 @@ final dpiaAssessmentsProvider = FutureProvider<List<DpiaRecord>>((ref) async {
   final client = ref.watch(supabaseClientProvider);
   final rows = await client
       .from('dpia_assessments')
-      .select('id, processing_activity, risk_level, status, due_date')
+      .select('id, processing_activity, risk_level, status, due_date, owner_user_id, escalation_level')
       .eq('org_id', orgId)
       .order('created_at', ascending: false);
   if (rows is! List) return const [];
@@ -207,7 +270,7 @@ final complianceAuditLogsProvider = FutureProvider<List<ComplianceAuditRecord>>(
   final client = ref.watch(supabaseClientProvider);
   final rows = await client
       .from('compliance_audit_logs')
-      .select('id, action_type, target_resource, severity, created_at')
+      .select('id, action_type, target_resource, severity, created_at, created_by, metadata')
       .eq('org_id', orgId)
       .order('created_at', ascending: false)
       .limit(50);
@@ -224,7 +287,7 @@ final incidentAlertsProvider = FutureProvider<List<IncidentAlertRecord>>((ref) a
   final client = ref.watch(supabaseClientProvider);
   final rows = await client
       .from('incident_alerts')
-      .select('id, title, severity, status, created_at')
+      .select('id, title, severity, status, created_at, owner_user_id, escalation_level')
       .eq('org_id', orgId)
       .order('created_at', ascending: false);
   if (rows is! List) return const [];
@@ -233,16 +296,58 @@ final incidentAlertsProvider = FutureProvider<List<IncidentAlertRecord>>((ref) a
       .toList();
 });
 
+final complianceExceptionsProvider =
+    FutureProvider<List<ComplianceExceptionRecord>>((ref) async {
+  ref.watch(complianceRefreshProvider);
+  final orgId = await ref.watch(currentOrgIdProvider.future);
+  if (orgId == null) return const [];
+  final client = ref.watch(supabaseClientProvider);
+  final rows = await client
+      .from('compliance_exceptions')
+      .select(
+          'id, resource_type, resource_id, reason, status, requested_by, approved_by, approved_at, expires_at, created_at')
+      .eq('org_id', orgId)
+      .order('created_at', ascending: false);
+  if (rows is! List) return const [];
+  return rows
+      .map((row) => ComplianceExceptionRecord.fromMap(
+          Map<String, dynamic>.from(row as Map)))
+      .toList();
+});
+
 final complianceSummaryProvider = FutureProvider<ComplianceSummary>((ref) async {
   final consents = await ref.watch(ndpaConsentsProvider.future);
   final dpia = await ref.watch(dpiaAssessmentsProvider.future);
   final retention = await ref.watch(retentionPoliciesProvider.future);
   final incidents = await ref.watch(incidentAlertsProvider.future);
+  final now = DateTime.now();
+  final openDpiaCount = dpia.where((d) => d.status != 'approved').length;
+  final openIncidentCount = incidents.where((i) => i.status != 'resolved').length;
+  final overdueDpia = dpia.where((d) {
+    if (d.dueDate == null || d.dueDate!.isEmpty || d.status == 'approved') return false;
+    final due = DateTime.tryParse(d.dueDate!);
+    return due != null && DateTime(due.year, due.month, due.day).isBefore(DateTime(now.year, now.month, now.day));
+  }).length;
+  final criticalIncidents = incidents.where(
+      (i) => i.status != 'resolved' && (i.severity == 'high' || i.severity == 'critical')).length;
+  final disabledPolicies = retention.where((r) => !r.enabled).length;
+  final missingConsentPenalty = consents.isEmpty ? 10 : 0;
+  final scoreRaw = 100 -
+      (openDpiaCount * 4) -
+      (openIncidentCount * 5) -
+      (overdueDpia * 8) -
+      (criticalIncidents * 10) -
+      (disabledPolicies * 2) -
+      missingConsentPenalty;
+  final healthScore = scoreRaw.clamp(0, 100).toInt();
+  final healthDelta = -(overdueDpia * 2 + criticalIncidents * 3);
   return ComplianceSummary(
     consents: consents.length,
-    openDpia: dpia.where((d) => d.status != 'approved').length,
+    openDpia: openDpiaCount,
     retentionPolicies: retention.where((r) => r.enabled).length,
-    openIncidents: incidents.where((i) => i.status != 'resolved').length,
+    openIncidents: openIncidentCount,
+    healthScore: healthScore,
+    healthDelta: healthDelta,
   );
 });
 
@@ -275,6 +380,7 @@ class ComplianceService {
     required String processingActivity,
     required String riskLevel,
     required String status,
+    String? ownerUserId,
     String? dueDate,
   }) async {
     await _client.from('dpia_assessments').insert({
@@ -282,6 +388,7 @@ class ComplianceService {
       'processing_activity': processingActivity,
       'risk_level': riskLevel,
       'status': status,
+      'owner_user_id': ownerUserId,
       'due_date': dueDate,
     });
   }
@@ -337,12 +444,14 @@ class ComplianceService {
     required String title,
     required String severity,
     required String description,
+    String? ownerUserId,
   }) async {
     await _client.from('incident_alerts').insert({
       'org_id': orgId,
       'title': title,
       'severity': severity,
       'description': description,
+      'owner_user_id': ownerUserId,
       'status': 'open',
     });
   }
@@ -354,5 +463,116 @@ class ComplianceService {
       'status': 'resolved',
       'resolved_at': DateTime.now().toIso8601String(),
     }).eq('id', incidentId);
+  }
+
+  Future<int> runComplianceEscalation({
+    required String orgId,
+  }) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var changes = 0;
+
+    final dpiaRows = await _client
+        .from('dpia_assessments')
+        .select('id, status, due_date, escalation_level')
+        .eq('org_id', orgId);
+    if (dpiaRows is List) {
+      for (final raw in dpiaRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = row['id']?.toString();
+        final status = row['status']?.toString() ?? '';
+        final dueRaw = row['due_date']?.toString();
+        final current = row['escalation_level']?.toString() ?? 'normal';
+        if (id == null || status == 'approved' || dueRaw == null || dueRaw.isEmpty) continue;
+        final due = DateTime.tryParse(dueRaw);
+        if (due == null) continue;
+        final dueDate = DateTime(due.year, due.month, due.day);
+        final days = dueDate.difference(today).inDays;
+        String next = 'normal';
+        if (days <= 3) {
+          next = 'critical';
+        } else if (days <= 7) {
+          next = 'high';
+        }
+        if (next == current) continue;
+        await _client
+            .from('dpia_assessments')
+            .update({'escalation_level': next}).eq('id', id);
+        await logCriticalAction(
+          orgId: orgId,
+          actionType: 'dpia_escalation_auto',
+          targetResource: 'dpia_assessments',
+          severity: next == 'critical' ? 'critical' : 'high',
+          metadata: {'dpia_id': id, 'previous': current, 'next': next},
+        );
+        changes++;
+      }
+    }
+
+    final incidentRows = await _client
+        .from('incident_alerts')
+        .select('id, status, created_at, escalation_level, severity')
+        .eq('org_id', orgId);
+    if (incidentRows is List) {
+      for (final raw in incidentRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = row['id']?.toString();
+        final status = row['status']?.toString() ?? '';
+        final createdRaw = row['created_at']?.toString();
+        final current = row['escalation_level']?.toString() ?? 'normal';
+        if (id == null || status == 'resolved' || createdRaw == null || createdRaw.isEmpty) continue;
+        final createdAt = DateTime.tryParse(createdRaw);
+        if (createdAt == null) continue;
+        final ageDays = DateTime(now.year, now.month, now.day)
+            .difference(DateTime(createdAt.year, createdAt.month, createdAt.day))
+            .inDays;
+        String next = row['severity']?.toString() == 'critical' ? 'critical' : 'normal';
+        if (ageDays >= 3 && next != 'critical') next = 'high';
+        if (ageDays >= 7) next = 'critical';
+        if (next == current) continue;
+        await _client
+            .from('incident_alerts')
+            .update({'escalation_level': next}).eq('id', id);
+        await logCriticalAction(
+          orgId: orgId,
+          actionType: 'incident_escalation_auto',
+          targetResource: 'incident_alerts',
+          severity: next == 'critical' ? 'critical' : 'high',
+          metadata: {'incident_id': id, 'previous': current, 'next': next},
+        );
+        changes++;
+      }
+    }
+    return changes;
+  }
+
+  Future<void> createComplianceException({
+    required String orgId,
+    required String resourceType,
+    required String reason,
+    String? resourceId,
+    DateTime? expiresAt,
+  }) async {
+    await _client.from('compliance_exceptions').insert({
+      'org_id': orgId,
+      'resource_type': resourceType,
+      'resource_id': resourceId,
+      'reason': reason,
+      'requested_by': _client.auth.currentUser?.id,
+      'status': 'pending',
+      'expires_at': expiresAt?.toUtc().toIso8601String(),
+    });
+  }
+
+  Future<void> updateComplianceExceptionStatus({
+    required String exceptionId,
+    required String status,
+  }) async {
+    final payload = <String, dynamic>{'status': status};
+    if (status == 'approved' || status == 'rejected') {
+      payload['approved_by'] = _client.auth.currentUser?.id;
+      payload['approved_at'] = DateTime.now().toUtc().toIso8601String();
+    }
+    await _client.from('compliance_exceptions').update(payload).eq('id', exceptionId);
   }
 }

@@ -27,10 +27,14 @@ class LegalDocumentScreen extends StatelessWidget {
         future: _loadAsset(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-          if (snapshot.hasError) return Center(child: Text('Error: ${snapshot.error}'));
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('Could not load this document right now.'),
+            );
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
-            child: Text(snapshot.data ?? 'No content'), // Markdown rendering would be better
+            child: Text(snapshot.data ?? 'Document is empty.'),
           );
         },
       ),

@@ -22,8 +22,9 @@ class TaxCalculatorEngine {
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
 
-    final statutoryDeductions =
-        input.pensionContribution + input.nhfContribution + input.nhisContribution;
+    final statutoryDeductions = input.pensionContribution +
+        input.nhfContribution +
+        input.nhisContribution;
     var taxableIncome = input.annualGrossIncome - statutoryDeductions;
     final reliefsApplied = <String, double>{
       'statutory_deductions': statutoryDeductions,
@@ -31,7 +32,8 @@ class TaxCalculatorEngine {
 
     if (reliefs.containsKey('cra_percent')) {
       final craPercent = (reliefs['cra_percent'] as num).toDouble();
-      final additionalPercent = (reliefs['cra_additional_percent'] as num?)?.toDouble() ?? 0;
+      final additionalPercent =
+          (reliefs['cra_additional_percent'] as num?)?.toDouble() ?? 0;
       final fixedFloor = (reliefs['cra_fixed_floor'] as num?)?.toDouble() ?? 0;
       final additional = input.annualGrossIncome * additionalPercent;
       final consolidatedRelief = (input.annualGrossIncome * craPercent) +
@@ -54,12 +56,29 @@ class TaxCalculatorEngine {
     if (taxableIncome < 0) {
       taxableIncome = 0;
     }
-    final bracketBreakdown = _computeBands(taxableIncome, bands);
+    final zeroTaxThreshold =
+        (config.configJson['zero_tax_threshold'] as num?)?.toDouble() ??
+            (config.configJson['pit_tax_free_threshold'] as num?)?.toDouble() ??
+            0.0;
+    final taxableForBands = zeroTaxThreshold > 0
+        ? (taxableIncome - zeroTaxThreshold)
+            .clamp(0, double.infinity)
+            .toDouble()
+        : taxableIncome;
+    if (zeroTaxThreshold > 0) {
+      reliefsApplied['zero_tax_threshold'] = zeroTaxThreshold;
+    }
+    final bracketBreakdown = _computeBands(taxableForBands, bands);
     final computedTax =
         bracketBreakdown.fold<double>(0, (sum, band) => sum + band.taxAmount);
-    final minimumTaxRate = (config.configJson['minimum_tax_rate'] as num?)?.toDouble() ?? 0;
+    final minimumTaxRate =
+        (config.configJson['minimum_tax_rate'] as num?)?.toDouble() ?? 0;
     final minimumTax = input.annualGrossIncome * minimumTaxRate;
-    final totalTax = computedTax >= minimumTax ? computedTax : minimumTax;
+    final applyMinimumTax =
+        !(zeroTaxThreshold > 0 && taxableIncome <= zeroTaxThreshold);
+    final totalTax = applyMinimumTax
+        ? (computedTax >= minimumTax ? computedTax : minimumTax)
+        : 0.0;
 
     return TaxComputationResult(
       totalTax: totalTax,
@@ -71,6 +90,12 @@ class TaxCalculatorEngine {
       metadata: {
         'computed_tax_before_minimum': computedTax,
         'minimum_tax': minimumTax,
+        'zero_tax_threshold': zeroTaxThreshold,
+        'taxable_after_threshold': taxableForBands,
+        'law_config_id': config.id,
+        'law_published_at': config.publishedAt?.toIso8601String(),
+        'law_reviewed_by': config.reviewedBy,
+        'law_change_reason': config.changeReason,
       },
     );
   }
@@ -97,8 +122,10 @@ class TaxCalculatorEngine {
     if (rates.containsKey('medium') &&
         config.configJson.containsKey('small_company_turnover_max') &&
         config.configJson.containsKey('medium_company_turnover_max')) {
-      final smallMax = (config.configJson['small_company_turnover_max'] as num).toDouble();
-      final mediumMax = (config.configJson['medium_company_turnover_max'] as num).toDouble();
+      final smallMax =
+          (config.configJson['small_company_turnover_max'] as num).toDouble();
+      final mediumMax =
+          (config.configJson['medium_company_turnover_max'] as num).toDouble();
       if (turnover <= smallMax) {
         classification = 'Small';
         baseRate = (rates['small'] as num).toDouble();
@@ -110,7 +137,8 @@ class TaxCalculatorEngine {
         baseRate = (rates['large'] as num).toDouble();
       }
     } else {
-      final smallMax = (config.configJson['small_company_turnover_max'] as num).toDouble();
+      final smallMax =
+          (config.configJson['small_company_turnover_max'] as num).toDouble();
       if (turnover <= smallMax) {
         classification = 'Small';
         baseRate = (rates['small'] as num?)?.toDouble() ?? 0;
@@ -121,18 +149,28 @@ class TaxCalculatorEngine {
     }
 
     final baseTax = profit * baseRate;
-    final developmentLevyRate = (config.configJson['development_levy_rate'] as num?)?.toDouble() ?? 0;
-    final developmentLevy = classification == 'Small' ? 0.0 : profit * developmentLevyRate;
-    final minimumTaxRate = (config.configJson['minimum_tax_rate'] as num?)?.toDouble() ?? 0;
-    final minimumTax = classification == 'Small' ? 0.0 : turnover * minimumTaxRate;
-    final minimumEtrRate = (config.configJson['minimum_etr_rate'] as num?)?.toDouble() ?? 0;
+    final developmentLevyRate =
+        (config.configJson['development_levy_rate'] as num?)?.toDouble() ?? 0;
+    final developmentLevy =
+        classification == 'Small' ? 0.0 : profit * developmentLevyRate;
+    final minimumTaxRate =
+        (config.configJson['minimum_tax_rate'] as num?)?.toDouble() ?? 0;
+    final minimumTax =
+        classification == 'Small' ? 0.0 : turnover * minimumTaxRate;
+    final minimumEtrRate =
+        (config.configJson['minimum_etr_rate'] as num?)?.toDouble() ?? 0;
     final minimumEtrThreshold =
-        (config.configJson['minimum_etr_turnover_threshold'] as num?)?.toDouble() ?? 0;
+        (config.configJson['minimum_etr_turnover_threshold'] as num?)
+                ?.toDouble() ??
+            0;
     final topUpTax = turnover >= minimumEtrThreshold && minimumEtrRate > 0
-        ? ((profit * minimumEtrRate) - baseTax).clamp(0, double.infinity).toDouble()
+        ? ((profit * minimumEtrRate) - baseTax)
+            .clamp(0, double.infinity)
+            .toDouble()
         : 0.0;
     final totalBeforeMinimum = baseTax + developmentLevy + topUpTax;
-    final totalTax = totalBeforeMinimum >= minimumTax ? totalBeforeMinimum : minimumTax;
+    final totalTax =
+        totalBeforeMinimum >= minimumTax ? totalBeforeMinimum : minimumTax;
 
     return TaxComputationResult(
       totalTax: totalTax,
@@ -152,6 +190,10 @@ class TaxCalculatorEngine {
         'development_levy': developmentLevy,
         'minimum_tax': minimumTax,
         'top_up_tax': topUpTax,
+        'law_config_id': config.id,
+        'law_published_at': config.publishedAt?.toIso8601String(),
+        'law_reviewed_by': config.reviewedBy,
+        'law_change_reason': config.changeReason,
       },
     );
   }
@@ -191,6 +233,10 @@ class TaxCalculatorEngine {
         'net_vat_due': netVat,
         'fiscalization_required':
             config.configJson['fiscalization_required'] == true,
+        'law_config_id': config.id,
+        'law_published_at': config.publishedAt?.toIso8601String(),
+        'law_reviewed_by': config.reviewedBy,
+        'law_change_reason': config.changeReason,
       },
     );
   }
@@ -238,6 +284,10 @@ class TaxCalculatorEngine {
       legalCitations: config.legalCitations,
       metadata: {
         'is_corporate': input.isCorporate,
+        'law_config_id': config.id,
+        'law_published_at': config.publishedAt?.toIso8601String(),
+        'law_reviewed_by': config.reviewedBy,
+        'law_change_reason': config.changeReason,
       },
     );
   }
@@ -253,18 +303,20 @@ class TaxCalculatorEngine {
       assessmentYear: input.assessmentYear,
       selection: selection,
     );
-    final withholding =
-        Map<String, dynamic>.from(config.configJson['withholding'] as Map? ?? {});
+    final withholding = Map<String, dynamic>.from(
+        config.configJson['withholding'] as Map? ?? {});
     final payeRate = (withholding['paye_rate'] as num?)?.toDouble() ?? 0.10;
     final whtRate = (withholding['wht_rate'] as num?)?.toDouble() ?? 0.05;
     final developmentLevyRate =
         (withholding['development_levy_rate'] as num?)?.toDouble() ?? 0.01;
     final fuelSurchargeRatePerLitre =
-        (withholding['fuel_surcharge_rate_per_litre'] as num?)?.toDouble() ?? 0.0;
+        (withholding['fuel_surcharge_rate_per_litre'] as num?)?.toDouble() ??
+            0.0;
     final minimumEtrRate =
         (withholding['minimum_etr_rate'] as num?)?.toDouble() ?? 0.0;
     final minimumEtrTurnoverThreshold =
-        (withholding['minimum_etr_turnover_threshold'] as num?)?.toDouble() ?? 0.0;
+        (withholding['minimum_etr_turnover_threshold'] as num?)?.toDouble() ??
+            0.0;
 
     final payeDue = input.payrollBase * payeRate;
     final whtDue = input.vendorPaymentBase * whtRate;
@@ -275,10 +327,10 @@ class TaxCalculatorEngine {
         ? 0.0
         : input.fuelLitres * fuelSurchargeRatePerLitre;
     final baseTotal = payeDue + whtDue + developmentLevy + fuelSurcharge;
-    final minimumEtrTax = input.turnover >= minimumEtrTurnoverThreshold &&
-            minimumEtrRate > 0
-        ? input.assessableProfit * minimumEtrRate
-        : 0.0;
+    final minimumEtrTax =
+        input.turnover >= minimumEtrTurnoverThreshold && minimumEtrRate > 0
+            ? input.assessableProfit * minimumEtrRate
+            : 0.0;
     final etrTopUp =
         minimumEtrTax > baseTotal ? minimumEtrTax - baseTotal : 0.0;
     final total = baseTotal + etrTopUp;
@@ -330,6 +382,10 @@ class TaxCalculatorEngine {
         'fuel_surcharge': fuelSurcharge,
         'etr_top_up': etrTopUp,
         'minimum_etr_tax': minimumEtrTax,
+        'law_config_id': config.id,
+        'law_published_at': config.publishedAt?.toIso8601String(),
+        'law_reviewed_by': config.reviewedBy,
+        'law_change_reason': config.changeReason,
       },
     );
   }
@@ -352,14 +408,17 @@ TaxLawConfigRecord _resolveConfig({
     if (config.taxType != taxType) return false;
     if (forcedRegime != null && config.regimeKey != forcedRegime) return false;
     if (assessmentYear < config.assessmentYearStart) return false;
-    if (config.assessmentYearEnd != null && assessmentYear > config.assessmentYearEnd!) return false;
+    if (config.assessmentYearEnd != null &&
+        assessmentYear > config.assessmentYearEnd!) return false;
     return true;
   }).toList();
 
   if (eligible.isEmpty) {
-    throw StateError('No law config found for $taxType in year $assessmentYear.');
+    throw StateError(
+        'No law config found for $taxType in year $assessmentYear.');
   }
-  eligible.sort((a, b) => b.assessmentYearStart.compareTo(a.assessmentYearStart));
+  eligible
+      .sort((a, b) => b.assessmentYearStart.compareTo(a.assessmentYearStart));
   return eligible.first;
 }
 
@@ -374,7 +433,8 @@ List<TaxBracketBreakdown> _computeBands(
     final limit = (band['limit'] as num?)?.toDouble();
     final rate = (band['rate'] as num).toDouble();
     final label = (band['label'] ?? 'Band').toString();
-    final taxableAtBand = limit == null ? remaining : (remaining < limit ? remaining : limit);
+    final taxableAtBand =
+        limit == null ? remaining : (remaining < limit ? remaining : limit);
     final taxAmount = taxableAtBand * rate;
     output.add(
       TaxBracketBreakdown(

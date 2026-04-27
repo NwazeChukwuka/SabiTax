@@ -16,12 +16,12 @@ class TaxLawAdminScreen extends ConsumerWidget {
     return AdminGuard(
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Tax Law Admin'),
+          title: const Text('Tax Rules'),
           actions: [
             TextButton.icon(
               onPressed: () => context.go('/admin/tax-laws/audit'),
               icon: const Icon(Icons.history),
-              label: const Text('Audit Trail'),
+              label: const Text('History'),
             ),
             const SizedBox(width: 8),
           ],
@@ -32,11 +32,11 @@ class TaxLawAdminScreen extends ConsumerWidget {
         ),
         body: configsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(child: Text('Failed to load laws: $error')),
+          error: (error, _) => const Center(child: Text('Could not load tax rules right now.')),
           data: (configs) {
             if (configs.isEmpty) {
               return const Center(
-                child: Text('No law configs found. Add one to start managing rates.'),
+                child: Text('No tax rules yet. Add one to get started.'),
               );
             }
             return ListView.separated(
@@ -47,12 +47,12 @@ class TaxLawAdminScreen extends ConsumerWidget {
                 final config = configs[index];
                 return Card(
                   child: ListTile(
-                    title: Text('${config.regimeKey.toUpperCase()} - ${config.taxType.toUpperCase()}'),
+                    title: Text('${config.regimeKey.toUpperCase()} • ${config.taxType.toUpperCase()}'),
                     subtitle: Text(
                       'Years: ${config.assessmentYearStart}'
                       '${config.assessmentYearEnd == null ? '+' : ' to ${config.assessmentYearEnd}'}'
-                      '\nReviewed by: ${config.reviewedBy ?? 'N/A'}'
-                      '\nReviewed at: ${config.reviewedAt?.toIso8601String() ?? 'Not reviewed'}',
+                      '\nReviewed by: ${config.reviewedBy ?? '-'}'
+                      '\nReviewed at: ${config.reviewedAt?.toIso8601String() ?? 'Not yet'}',
                     ),
                     isThreeLine: true,
                     trailing: Wrap(
@@ -122,7 +122,7 @@ List<Widget> _workflowButtons(
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
-                  'Cannot publish: overlapping active reviewed/published config exists for this regime and tax type.',
+                  'Cannot publish because another active rule already covers this year range.',
                 ),
               ),
             );
@@ -141,7 +141,7 @@ List<Widget> _workflowButtons(
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Workflow action failed: $e')),
+          const SnackBar(content: Text('Could not update rule status. Please try again.')),
         );
       }
     }
@@ -243,7 +243,7 @@ Future<String?> _askReason(BuildContext context, String title) async {
                 onPressed: () {
                   final value = controller.text.trim();
                   if (value.isEmpty) {
-                    setState(() => error = 'Reason is required.');
+                    setState(() => error = 'Please enter a reason.');
                     return;
                   }
                   Navigator.of(dialogContext).pop(value);
@@ -289,7 +289,7 @@ Future<void> _showEditorDialog(
       return StatefulBuilder(
         builder: (context, setState) {
           return AlertDialog(
-            title: Text(existing == null ? 'Create Law Config' : 'Edit Law Config'),
+            title: Text(existing == null ? 'Add Tax Rule' : 'Edit Tax Rule'),
             content: SizedBox(
               width: 520,
               child: SingleChildScrollView(
@@ -298,7 +298,7 @@ Future<void> _showEditorDialog(
                   children: [
                     TextField(
                       controller: regimeController,
-                      decoration: const InputDecoration(labelText: 'Regime Key (legacy / nta_2025)'),
+                      decoration: const InputDecoration(labelText: 'Regime (legacy / nta_2025)'),
                     ),
                     TextField(
                       controller: typeController,
@@ -324,25 +324,25 @@ Future<void> _showEditorDialog(
                     TextField(
                       controller: startController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Assessment Year Start'),
+                      decoration: const InputDecoration(labelText: 'Start Year'),
                     ),
                     TextField(
                       controller: endController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Assessment Year End (optional)'),
+                      decoration: const InputDecoration(labelText: 'End Year (optional)'),
                     ),
                     TextField(
                       controller: legalController,
                       maxLines: 3,
                       decoration: const InputDecoration(
-                        labelText: 'Legal Citations (one per line)',
+                        labelText: 'Legal References (one per line)',
                       ),
                     ),
                     TextField(
                       controller: configController,
                       maxLines: 12,
                       decoration: const InputDecoration(
-                        labelText: 'Config JSON',
+                        labelText: 'Rule Data (JSON)',
                         alignLabelWithHint: true,
                       ),
                     ),
@@ -350,7 +350,7 @@ Future<void> _showEditorDialog(
                       controller: reasonController,
                       maxLines: 2,
                       decoration: const InputDecoration(
-                        labelText: 'Change Reason (required)',
+                        labelText: 'Reason for Change (required)',
                         alignLabelWithHint: true,
                       ),
                     ),
@@ -393,7 +393,7 @@ Future<void> _showEditorDialog(
                     );
                     if (hasOverlap) {
                       throw StateError(
-                        'Another config already overlaps this year range for same regime and tax type.',
+                        'Another rule already covers this year range for the same regime and tax type.',
                       );
                     }
 
@@ -420,7 +420,7 @@ Future<void> _showEditorDialog(
                     }
                   } catch (e) {
                     setState(() {
-                      error = 'Validation failed: $e';
+                      error = 'Please check your inputs and try again.';
                     });
                   }
                 },

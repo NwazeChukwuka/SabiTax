@@ -70,13 +70,12 @@ export function calculatePre2026(grossIncome: number, pension: number, nhf: numb
 serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
-    const {
-        financial_year,
-        grossAnnualIncome,
-        pensionContribution = 0,
-        nhfContribution = 0,
-        rentPaid = 0
-    } = await req.json();
+    const body = await req.json();
+    const financial_year = body?.financial_year ?? body?.assessment_year;
+    const grossAnnualIncome = body?.grossAnnualIncome ?? body?.gross_income ?? 0;
+    const pensionContribution = body?.pensionContribution ?? body?.pension_contribution ?? 0;
+    const nhfContribution = body?.nhfContribution ?? body?.nhf_contribution ?? 0;
+    const rentPaid = body?.rentPaid ?? body?.annual_rent_paid ?? 0;
 
     if (!financial_year) {
         return new Response('"financial_year" is required.', { status: 400, headers: corsHeaders });

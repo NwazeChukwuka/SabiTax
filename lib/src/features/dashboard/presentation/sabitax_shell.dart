@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sabi_tax/src/features/auth/application/auth_providers.dart';
 import 'package:sabi_tax/src/shared/theme/app_theme.dart';
 import 'package:sabi_tax/src/shared/theme/theme_mode_provider.dart';
 import 'package:sabi_tax/src/shared/widgets/sabitax_branding.dart';
@@ -29,9 +30,10 @@ const shellMenuItems = <ShellMenuItem>[
   ShellMenuItem(key: 'documents', label: 'Documents', icon: Icons.folder_open_outlined, route: '/app/documents'),
   ShellMenuItem(key: 'compliance', label: 'Compliance', icon: Icons.verified_user_outlined, route: '/app/compliance'),
   ShellMenuItem(key: 'payments', label: 'Payments', icon: Icons.wallet_outlined, route: '/app/payments'),
-  ShellMenuItem(key: 'reports', label: 'Reports & Analytics', icon: Icons.analytics_outlined, route: '/app/reports'),
-  ShellMenuItem(key: 'ai', label: 'AI Assistant', icon: Icons.auto_awesome_outlined, route: '/app/ai-assistant'),
+  ShellMenuItem(key: 'reports', label: 'Reports', icon: Icons.analytics_outlined, route: '/app/reports'),
+  ShellMenuItem(key: 'ai', label: 'AI Help', icon: Icons.auto_awesome_outlined, route: '/app/ai-assistant'),
   ShellMenuItem(key: 'marketplace', label: 'Marketplace', icon: Icons.storefront_outlined, route: '/app/marketplace'),
+  ShellMenuItem(key: 'operations', label: 'Operations', icon: Icons.hub_outlined, route: '/app/operations'),
   ShellMenuItem(key: 'settings', label: 'Settings', icon: Icons.settings_outlined, route: '/app/settings'),
 ];
 
@@ -91,6 +93,14 @@ class AppSidebar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profileAsync = ref.watch(currentProfileProvider);
+    final user = ref.watch(currentUserProvider);
+    final fullName = profileAsync.valueOrNull?['full_name']?.toString().trim();
+    final role = profileAsync.valueOrNull?['role']?.toString().trim();
+    final displayName = (fullName != null && fullName.isNotEmpty)
+        ? fullName
+        : (user?.email?.split('@').first ?? 'User');
+    final roleLabel = (role != null && role.isNotEmpty) ? role : 'Member';
     return Container(
       width: 272,
       decoration: const BoxDecoration(
@@ -101,12 +111,9 @@ class AppSidebar extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 14),
-            child: Row(
-              children: [
-                const SabiTaxIconLogo(size: 40),
-                const SizedBox(width: 10),
-                const SabiTaxWordmark(fontSize: 30),
-              ],
+            child: const Align(
+              alignment: Alignment.centerLeft,
+              child: SabiTaxFullLogo(height: SabiTaxBrandSizes.fullSidebarHeader),
             ),
           ),
           Expanded(
@@ -160,9 +167,9 @@ class AppSidebar extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Adenike Adebayo', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                const Text('Tax Agent', style: TextStyle(color: Color(0xFF6B7280))),
+                Text(roleLabel, style: const TextStyle(color: Color(0xFF6B7280))),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -190,6 +197,22 @@ class TopNavbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final profileAsync = ref.watch(currentProfileProvider);
+        final user = ref.watch(currentUserProvider);
+        final fullName = profileAsync.valueOrNull?['full_name']?.toString().trim();
+        final displayName = (fullName != null && fullName.isNotEmpty)
+            ? fullName
+            : (user?.email?.split('@').first ?? 'U');
+        final parts = displayName
+            .split(' ')
+            .where((e) => e.trim().isNotEmpty)
+            .map((e) => e.trim())
+            .toList();
+        final initials = parts.isEmpty
+            ? 'U'
+            : parts.take(2).map((p) => p[0].toUpperCase()).join();
     return Container(
       height: 74,
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -206,7 +229,7 @@ class TopNavbar extends StatelessWidget {
               height: 44,
               child: TextField(
                 decoration: InputDecoration(
-                  hintText: 'Search anything...',
+                  hintText: 'Search',
                   prefixIcon: const Icon(Icons.search),
                   contentPadding: const EdgeInsets.symmetric(vertical: 0),
                   fillColor: const Color(0xFFF9FAFB),
@@ -224,15 +247,17 @@ class TopNavbar extends StatelessWidget {
           const SizedBox(width: 8),
           const _TopIconButton(icon: Icons.mail_outline),
           const SizedBox(width: 10),
-          const CircleAvatar(radius: 17, child: Text('AA')),
+          CircleAvatar(radius: 17, child: Text(initials)),
           const SizedBox(width: 12),
           FilledButton.icon(
             onPressed: () {},
             icon: const Icon(Icons.add),
-            label: const Text('Quick Action'),
+            label: const Text('New'),
           ),
         ],
       ),
+    );
+      },
     );
   }
 }

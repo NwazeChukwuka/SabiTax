@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sabi_tax/src/features/auth/presentation/login_screen.dart';
@@ -6,6 +5,9 @@ import 'package:sabi_tax/src/features/auth/presentation/signup_screen.dart';
 import 'package:sabi_tax/src/features/auth/presentation/accept_invite_screen.dart';
 import 'package:sabi_tax/src/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:sabi_tax/src/features/dashboard/presentation/module_screens.dart';
+import 'package:sabi_tax/src/features/home/presentation/landing_screen.dart';
+import 'package:sabi_tax/src/features/marketplace/presentation/marketplace_screen.dart';
+import 'package:sabi_tax/src/features/marketplace/presentation/marketplace_moderation_screen.dart';
 import 'package:sabi_tax/src/features/mobile/presentation/mobile_screens.dart';
 import 'package:sabi_tax/src/features/settings/presentation/tax_law_audit_screen.dart';
 import 'package:sabi_tax/src/features/settings/presentation/tax_law_admin_screen.dart';
@@ -23,25 +25,26 @@ class AppRouter {
       final isAuthPage = state.matchedLocation == '/auth/login' ||
           state.matchedLocation == '/auth/signup';
       final isAdminPage = state.matchedLocation.startsWith('/admin/');
+      final isAppPage = state.matchedLocation.startsWith('/app/');
 
       if (isAdminPage && user == null) {
         return '/auth/login';
       }
       if (isAdminPage && !isAdmin) {
-        return '/';
+        return '/app/dashboard';
+      }
+      if (isAppPage && user == null) {
+        return '/auth/login';
       }
       if (isAuthPage && user != null) {
-        return '/';
+        return '/app/dashboard';
       }
       return null;
     },
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) {
-          final isMobile = MediaQuery.sizeOf(context).width < 900;
-          return isMobile ? const MobileHomeScreen() : const DashboardScreen();
-        },
+        builder: (context, state) => const LandingScreen(),
       ),
       GoRoute(
         path: '/app/dashboard',
@@ -89,7 +92,11 @@ class AppRouter {
       ),
       GoRoute(
         path: '/app/marketplace',
-        builder: (context, state) => const MarketplaceModuleScreen(),
+        builder: (context, state) => const MarketplaceScreen(),
+      ),
+      GoRoute(
+        path: '/app/operations',
+        builder: (context, state) => const OperationsModuleScreen(),
       ),
       GoRoute(
         path: '/app/settings',
@@ -158,6 +165,10 @@ class AppRouter {
       GoRoute(
         path: '/admin/tax-laws/audit',
         builder: (context, state) => const TaxLawAuditScreen(),
+      ),
+      GoRoute(
+        path: '/admin/marketplace-moderation',
+        builder: (context, state) => const MarketplaceModerationScreen(),
       ),
       GoRoute(
         path: '/auth/login',

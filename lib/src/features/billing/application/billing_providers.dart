@@ -128,6 +128,10 @@ class BillingRefundRecord {
   final int amountKobo;
   final String status;
   final String reason;
+  final String? requestedBy;
+  final String? reviewedBy;
+  final String? reviewedAt;
+  final String? reviewNote;
   final String createdAt;
 
   const BillingRefundRecord({
@@ -136,6 +140,10 @@ class BillingRefundRecord {
     required this.amountKobo,
     required this.status,
     required this.reason,
+    this.requestedBy,
+    this.reviewedBy,
+    this.reviewedAt,
+    this.reviewNote,
     required this.createdAt,
   });
 
@@ -146,6 +154,10 @@ class BillingRefundRecord {
       amountKobo: (map['amount_kobo'] as num?)?.toInt() ?? 0,
       status: map['status']?.toString() ?? 'requested',
       reason: map['reason']?.toString() ?? '',
+      requestedBy: map['requested_by']?.toString(),
+      reviewedBy: map['reviewed_by']?.toString(),
+      reviewedAt: map['reviewed_at']?.toString(),
+      reviewNote: map['review_note']?.toString(),
       createdAt: map['created_at']?.toString() ?? '',
     );
   }
@@ -218,7 +230,8 @@ final billingRefundsProvider = FutureProvider<List<BillingRefundRecord>>((ref) a
   final client = ref.watch(supabaseClientProvider);
   final rows = await client
       .from('billing_refunds')
-      .select('id, transaction_id, amount_kobo, status, reason, created_at')
+      .select(
+          'id, transaction_id, amount_kobo, status, reason, requested_by, reviewed_by, reviewed_at, review_note, created_at')
       .eq('org_id', orgId)
       .order('created_at', ascending: false);
   if (rows is! List) return const [];
@@ -336,13 +349,67 @@ class BillingService {
     required int amountKobo,
     required String reason,
   }) async {
+    final requesterId = _client.auth.currentUser?.id;
     await _client.from('billing_refunds').insert({
       'org_id': orgId,
       'transaction_id': transactionId,
       'amount_kobo': amountKobo,
       'reason': reason,
       'status': 'requested',
+      'requested_by': requesterId,
     });
+  }
+
+  Future<void> reviewRefund({
+    required String refundId,
+    required String status,
+    String? reviewNote,
+  }) async {
+    if (!(status == 'approved' || status == 'rejected' || status == 'processed')) {
+      throw Exception('Unsupported refund review status.');
+    }
+    final reviewerId = _client.auth.currentUser?.id;
+    final rows = await _client
+        .from('billing_refunds')
+        .select('requested_by')
+        .eq('id', refundId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) {
+      throw Exception('Refund request not found.');
+    }
+    final requestedBy = rows.first['requested_by']?.toString();
+    if (reviewerId != null && requestedBy != null && reviewerId == requestedBy) {
+      throw Exception('Requester cannot approve or reject own refund request.');
+    }
+    final refundMap = Map<String, dynamic>.from(rows.first as Map);
+    final orgRows = await _client
+        .from('billing_refunds')
+        .select('org_id')
+        .eq('id', refundId)
+        .limit(1);
+    final orgId =
+        orgRows is List && orgRows.isNotEmpty ? orgRows.first['org_id']?.toString() : null;
+    await _client.from('billing_refunds').update({
+      'status': status,
+      'reviewed_by': reviewerId,
+      'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      'review_note': reviewNote,
+    }).eq('id', refundId);
+    if (orgId != null && orgId.isNotEmpty) {
+      await _client.from('compliance_audit_logs').insert({
+        'org_id': orgId,
+        'action_type': 'billing_refund_reviewed',
+        'target_resource': 'billing_refunds',
+        'severity': status == 'rejected' ? 'medium' : 'high',
+        'metadata': {
+          'refund_id': refundId,
+          'status': status,
+          'requested_by': refundMap['requested_by']?.toString(),
+          'reviewed_by': reviewerId,
+        },
+        'created_by': reviewerId,
+      });
+    }
   }
 }
 

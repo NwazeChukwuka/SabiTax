@@ -37,7 +37,7 @@ class _RequestInvoiceScreenState extends ConsumerState<RequestInvoiceScreen> {
     try {
       final regimeState = ref.read(taxRegimeProvider);
       final orgId = await ref.read(currentOrgIdProvider.future);
-      if (orgId == null) throw Exception('No organization linked to current user.');
+      if (orgId == null) throw Exception('No organization linked to this account.');
 
       final supabase = Supabase.instance.client;
       final response = await supabase.functions.invoke(
@@ -54,7 +54,7 @@ class _RequestInvoiceScreenState extends ConsumerState<RequestInvoiceScreen> {
           ? response.data['url']?.toString()
           : null;
       if (url == null || url.isEmpty) {
-        throw Exception('No URL returned by function.');
+        throw Exception('No upload link was returned.');
       }
 
       setState(() => _generatedLink = url);
@@ -62,7 +62,7 @@ class _RequestInvoiceScreenState extends ConsumerState<RequestInvoiceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to generate link: $e')),
+        const SnackBar(content: Text('Could not create upload link. Please try again.')),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -81,14 +81,14 @@ class _RequestInvoiceScreenState extends ConsumerState<RequestInvoiceScreen> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _loading ? null : _generateLink,
-              child: Text(_loading ? 'Generating...' : 'Generate Link'),
+              child: Text(_loading ? 'Creating...' : 'Create Upload Link'),
             ),
             if (_generatedLink != null) ...[
               const SizedBox(height: 32),
-              Text('Link: $_generatedLink'),
+              Text('Upload Link: $_generatedLink'),
               ElevatedButton(
                 onPressed: () => Share.share("Please upload invoice here: $_generatedLink"),
-                child: const Text('Share Link'),
+                child: const Text('Share Upload Link'),
               ),
             ]
           ],

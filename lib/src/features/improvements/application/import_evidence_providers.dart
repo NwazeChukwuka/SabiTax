@@ -199,6 +199,45 @@ class ImportEvidenceService {
   ImportEvidenceService(this._client);
   final SupabaseClient _client;
 
+  Future<String> _requireRoleForOrg({
+    required String orgId,
+    required Set<String> allowedRoles,
+  }) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw Exception('No authenticated user.');
+    final rows = await _client
+        .from('profiles')
+        .select('org_id, role')
+        .eq('id', userId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) throw Exception('Profile not found.');
+    final row = Map<String, dynamic>.from(rows.first as Map);
+    final role = row['role']?.toString() ?? '';
+    final profileOrgId = row['org_id']?.toString() ?? '';
+    if (profileOrgId != orgId || !allowedRoles.contains(role)) {
+      throw Exception('You do not have permission to perform this action.');
+    }
+    return userId;
+  }
+
+  Future<void> _logAudit({
+    required String orgId,
+    required String actionType,
+    required String targetResource,
+    required String severity,
+    required Map<String, dynamic> metadata,
+    required String createdBy,
+  }) async {
+    await _client.from('compliance_audit_logs').insert({
+      'org_id': orgId,
+      'action_type': actionType,
+      'target_resource': targetResource,
+      'severity': severity,
+      'metadata': metadata,
+      'created_by': createdBy,
+    });
+  }
+
   Future<void> createImportTemplate({
     required String orgId,
     required String name,
@@ -207,6 +246,10 @@ class ImportEvidenceService {
     required List<String> requiredFields,
     required String createdBy,
   }) async {
+    await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     await _client.from('import_templates').insert({
       'org_id': orgId,
       'name': name,
@@ -215,6 +258,18 @@ class ImportEvidenceService {
       'required_fields': requiredFields,
       'created_by': createdBy,
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'import_template_created',
+      targetResource: 'import_templates',
+      severity: 'medium',
+      metadata: {
+        'name': name,
+        'target_entity': targetEntity,
+        'required_fields_count': requiredFields.length,
+      },
+      createdBy: createdBy,
+    );
   }
 
   Future<void> runValidation({
@@ -226,6 +281,11 @@ class ImportEvidenceService {
     String? templateId,
     String? createdBy,
   }) async {
+    final actorId = createdBy ??
+        await _requireRoleForOrg(
+          orgId: orgId,
+          allowedRoles: const {'owner', 'admin', 'accountant'},
+        );
     final missing = <String>[];
     for (final key in requiredFields) {
       final value = sampleRow[key];
@@ -247,6 +307,19 @@ class ImportEvidenceService {
       },
       'created_by': createdBy,
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'import_validation_run',
+      targetResource: 'import_runs',
+      severity: valid ? 'low' : 'medium',
+      metadata: {
+        'target_entity': targetEntity,
+        'rows_total': rowsTotal,
+        'rows_valid': valid ? rowsTotal : 0,
+        'missing_fields': missing,
+      },
+      createdBy: actorId,
+    );
   }
 
   Future<void> createEvidenceVaultRule({
@@ -257,6 +330,10 @@ class ImportEvidenceService {
     required int complianceWeight,
     required String createdBy,
   }) async {
+    await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin'},
+    );
     await _client.from('evidence_vault_rules').insert({
       'org_id': orgId,
       'filing_type': filingType,
@@ -266,6 +343,19 @@ class ImportEvidenceService {
       'enabled': true,
       'created_by': createdBy,
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'evidence_vault_rule_created',
+      targetResource: 'evidence_vault_rules',
+      severity: 'medium',
+      metadata: {
+        'filing_type': filingType,
+        'required_tags_count': requiredTags.length,
+        'expiry_days': expiryDays,
+        'compliance_weight': complianceWeight,
+      },
+      createdBy: createdBy,
+    );
   }
 
   Future<void> evaluateEvidenceVault({
@@ -273,6 +363,10 @@ class ImportEvidenceService {
     required List<EvidenceVaultRuleRecord> rules,
     required List<DocumentRecord> documents,
   }) async {
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     for (final rule in rules.where((r) => r.enabled)) {
       final matchingDocs = documents.where((doc) {
         final docTags = doc.tags.map((t) => t.toLowerCase()).toSet();
@@ -326,5 +420,16 @@ class ImportEvidenceService {
         }
       }
     }
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'evidence_vault_evaluated',
+      targetResource: 'evidence_vault_events',
+      severity: 'medium',
+      metadata: {
+        'rules_count': rules.length,
+        'documents_count': documents.length,
+      },
+      createdBy: actorId,
+    );
   }
 }

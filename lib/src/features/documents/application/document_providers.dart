@@ -10,6 +10,11 @@ class DocumentRecord {
   final String? uploadedBy;
   final int? size;
   final String? createdAt;
+  final String status;
+  final String? linkedEntityType;
+  final String? linkedEntityId;
+  final String? expiryDate;
+  final String? checksumSha256;
 
   const DocumentRecord({
     required this.id,
@@ -20,6 +25,11 @@ class DocumentRecord {
     this.uploadedBy,
     this.size,
     this.createdAt,
+    this.status = 'active',
+    this.linkedEntityType,
+    this.linkedEntityId,
+    this.expiryDate,
+    this.checksumSha256,
   });
 
   factory DocumentRecord.fromMap(Map<String, dynamic> map) {
@@ -42,6 +52,11 @@ class DocumentRecord {
       uploadedBy: map['uploaded_by']?.toString(),
       size: (map['file_size'] as num?)?.toInt(),
       createdAt: map['created_at']?.toString(),
+      status: map['document_status']?.toString() ?? 'active',
+      linkedEntityType: map['linked_entity_type']?.toString(),
+      linkedEntityId: map['linked_entity_id']?.toString(),
+      expiryDate: map['expiry_date']?.toString(),
+      checksumSha256: map['checksum_sha256']?.toString(),
     );
   }
 }
@@ -56,7 +71,7 @@ final documentsProvider = FutureProvider<List<DocumentRecord>>((ref) async {
   final client = ref.watch(supabaseClientProvider);
   final rows = await client
       .from('document_records')
-      .select('id, storage_path, display_name, tags, access_level, uploaded_by, file_size, created_at')
+      .select('id, storage_path, display_name, tags, access_level, uploaded_by, file_size, created_at, document_status, linked_entity_type, linked_entity_id, expiry_date, checksum_sha256')
       .eq('org_id', orgId)
       .order('created_at', ascending: false);
   if (rows is! List) return const [];

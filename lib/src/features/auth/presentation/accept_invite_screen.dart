@@ -32,17 +32,17 @@ class _AcceptInviteScreenState extends State<AcceptInviteScreen> {
       );
       final ok = response is Map && response['ok'] == true;
       if (!ok) {
-        throw Exception('Could not validate invitation.');
+        throw Exception('Invite is invalid or expired.');
       }
       if (!mounted) return;
-      setState(() => _message = 'Invitation accepted. Your account is now linked.');
+      setState(() => _message = 'Invite accepted. Your account is now connected.');
       Future<void>.delayed(const Duration(milliseconds: 700), () {
         if (!mounted) return;
         context.go('/app/settings');
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _message = 'Could not accept invitation: $e');
+      setState(() => _message = 'Could not accept invite. Please check the link and try again.');
     } finally {
       if (mounted) setState(() => _processing = false);
     }
@@ -51,7 +51,7 @@ class _AcceptInviteScreenState extends State<AcceptInviteScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Accept Team Invitation')),
+      appBar: AppBar(title: const Text('Join Team')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
@@ -63,7 +63,7 @@ class _AcceptInviteScreenState extends State<AcceptInviteScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'You were invited to join a SabiTax organization.',
+                    'You were invited to join a SabiTax workspace.',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -71,15 +71,15 @@ class _AcceptInviteScreenState extends State<AcceptInviteScreen> {
                   const SizedBox(height: 10),
                   Text(
                     widget.token.isEmpty
-                        ? 'No token detected.'
-                        : 'Token detected and ready for verification.',
+                        ? 'Invite link is missing a token.'
+                        : 'Invite token detected and ready to verify.',
                     style: const TextStyle(color: Color(0xFF6B7280)),
                   ),
                   const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: _processing ? null : _acceptInvite,
                     icon: const Icon(Icons.verified_outlined),
-                    label: Text(_processing ? 'Accepting...' : 'Accept Invitation'),
+                    label: Text(_processing ? 'Joining...' : 'Join Team'),
                   ),
                   if (_message != null) ...[
                     const SizedBox(height: 10),

@@ -37,13 +37,13 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
 
     return AdminGuard(
       child: Scaffold(
-        appBar: AppBar(title: const Text('Tax Law Audit Trail')),
+        appBar: AppBar(title: const Text('Tax Rule History')),
         body: auditAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(child: Text('Failed to load audit: $error')),
+          error: (error, _) => const Center(child: Text('Could not load history right now.')),
           data: (entries) {
             if (entries.isEmpty) {
-              return const Center(child: Text('No audit entries yet.'));
+              return const Center(child: Text('No changes recorded yet.'));
             }
             final actions = const ['all', 'insert', 'update', 'delete'];
             final lawConfigs = lawConfigsAsync.valueOrNull ?? const <TaxLawConfigRecord>[];
@@ -64,7 +64,7 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                         child: TextField(
                           controller: _searchController,
                           decoration: const InputDecoration(
-                            labelText: 'Search reason/content',
+                            labelText: 'Search reason or content',
                             prefixIcon: Icon(Icons.search),
                           ),
                           onChanged: (_) => setState(() {}),
@@ -137,7 +137,7 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                             _searchController.clear();
                           });
                         },
-                        child: const Text('Reset'),
+                        child: const Text('Clear'),
                       ),
                       FilledButton(
                         onPressed: () {
@@ -151,11 +151,11 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                                 search: _searchController.text.trim(),
                               );
                         },
-                        child: const Text('Apply'),
+                        child: const Text('Apply Filters'),
                       ),
                       FilledButton.tonal(
                         onPressed: () => _exportCurrentPageCsv(context, entries),
-                        child: const Text('Export CSV'),
+                        child: const Text('Copy CSV'),
                       ),
                     ],
                   ),
@@ -179,7 +179,7 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                           subtitle: Text(
                             'Changed: ${formatter.format(entry.changedAt)}'
                             '\nBy: ${entry.changedByDisplay ?? entry.changedBy ?? 'Unknown'}'
-                            '\nReason: ${entry.reason ?? 'No reason provided'}',
+                            '\nReason: ${entry.reason ?? 'No reason'}',
                           ),
                           children: [
                             Padding(
@@ -190,9 +190,9 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                                   if (compact) {
                                     return Column(
                                       children: [
-                                        _DiffPane(title: 'Previous', body: previousPretty),
+                                        _DiffPane(title: 'Before', body: previousPretty),
                                         const SizedBox(height: 10),
-                                        _DiffPane(title: 'New', body: nextPretty),
+                                        _DiffPane(title: 'After', body: nextPretty),
                                       ],
                                     );
                                   }
@@ -200,11 +200,11 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
-                                        child: _DiffPane(title: 'Previous', body: previousPretty),
+                                        child: _DiffPane(title: 'Before', body: previousPretty),
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
-                                        child: _DiffPane(title: 'New', body: nextPretty),
+                                        child: _DiffPane(title: 'After', body: nextPretty),
                                       ),
                                     ],
                                   );
@@ -243,7 +243,7 @@ class _TaxLawAuditScreenState extends ConsumerState<TaxLawAuditScreen> {
                         child: const Text('Next'),
                       ),
                       const Spacer(),
-                      Text('Offset: ${query.offset} • Page size: ${query.limit}'),
+                      Text('Start: ${query.offset} • Page size: ${query.limit}'),
                     ],
                   ),
                 ),

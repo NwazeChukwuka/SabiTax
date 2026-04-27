@@ -130,7 +130,12 @@ values
     'vat',
     1900,
     2025,
-    '{"standard_rate": 0.075}'::jsonb,
+    '{
+      "standard_rate": 0.075,
+      "invoice_controls": {
+        "approval_threshold_amount": 5000000
+      }
+    }'::jsonb,
     '["Value Added Tax Act (legacy framework)"]'::jsonb,
     'published',
     now(),
@@ -141,7 +146,13 @@ values
     'vat',
     2026,
     null,
-    '{"standard_rate": 0.075, "fiscalization_required": true}'::jsonb,
+    '{
+      "standard_rate": 0.075,
+      "fiscalization_required": true,
+      "invoice_controls": {
+        "approval_threshold_amount": 5000000
+      }
+    }'::jsonb,
     '["Nigeria Tax Act 2025 - VAT reforms and fiscalization"]'::jsonb,
     'published',
     now(),

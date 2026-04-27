@@ -33,7 +33,11 @@ async function calculateNTA2025(turnover: number, assessableProfit: number, fixe
 serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
-    const { turnover, assessableProfit, fixedAssetsTotal, isMne = false } = await req.json();
+    const body = await req.json();
+    const turnover = Number(body?.turnover ?? 0);
+    const assessableProfit = Number(body?.assessableProfit ?? body?.assessable_profit ?? 0);
+    const fixedAssetsTotal = Number(body?.fixedAssetsTotal ?? body?.fixed_assets_total ?? 0);
+    const isMne = body?.isMne === true;
 
     const result = await calculateNTA2025(turnover, assessableProfit, fixedAssetsTotal, isMne);
 

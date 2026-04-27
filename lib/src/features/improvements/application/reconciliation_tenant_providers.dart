@@ -151,6 +151,45 @@ class ReconciliationTenantService {
   ReconciliationTenantService(this._client);
   final SupabaseClient _client;
 
+  Future<String> _requireRoleForOrg({
+    required String orgId,
+    required Set<String> allowedRoles,
+  }) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) throw Exception('No authenticated user.');
+    final rows = await _client
+        .from('profiles')
+        .select('org_id, role')
+        .eq('id', userId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) throw Exception('Profile not found.');
+    final row = Map<String, dynamic>.from(rows.first as Map);
+    final role = row['role']?.toString() ?? '';
+    final profileOrgId = row['org_id']?.toString() ?? '';
+    if (profileOrgId != orgId || !allowedRoles.contains(role)) {
+      throw Exception('You do not have permission to perform this action.');
+    }
+    return userId;
+  }
+
+  Future<void> _logAudit({
+    required String orgId,
+    required String actionType,
+    required String targetResource,
+    required String severity,
+    required Map<String, dynamic> metadata,
+    required String createdBy,
+  }) async {
+    await _client.from('compliance_audit_logs').insert({
+      'org_id': orgId,
+      'action_type': actionType,
+      'target_resource': targetResource,
+      'severity': severity,
+      'metadata': metadata,
+      'created_by': createdBy,
+    });
+  }
+
   Future<void> addBankEntry({
     required String orgId,
     required String description,
@@ -158,6 +197,10 @@ class ReconciliationTenantService {
     required String type,
     required DateTime date,
   }) async {
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     await _client.from('bank_statement_entries').insert({
       'org_id': orgId,
       'entry_date': _date(date),
@@ -167,11 +210,28 @@ class ReconciliationTenantService {
       'source': 'manual',
       'reconciled': false,
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'reconciliation_bank_entry_added',
+      targetResource: 'bank_statement_entries',
+      severity: 'medium',
+      metadata: {
+        'description': description,
+        'amount': amount,
+        'type': type,
+        'entry_date': _date(date),
+      },
+      createdBy: actorId,
+    );
   }
 
   Future<void> autoMatch({
     required String orgId,
   }) async {
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     final entries = await _client
         .from('bank_statement_entries')
         .select('id, amount, type, entry_date')
@@ -233,15 +293,47 @@ class ReconciliationTenantService {
         }
       }
     }
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'reconciliation_auto_match_run',
+      targetResource: 'reconciliation_matches',
+      severity: 'medium',
+      metadata: {
+        'entries_processed': entries.length,
+      },
+      createdBy: actorId,
+    );
   }
 
   Future<void> explainVariance({
     required String matchId,
     required String explanation,
   }) async {
+    final rows = await _client
+        .from('reconciliation_matches')
+        .select('org_id')
+        .eq('id', matchId)
+        .limit(1);
+    if (rows is! List || rows.isEmpty) throw Exception('Match not found.');
+    final orgId = Map<String, dynamic>.from(rows.first as Map)['org_id']?.toString() ?? '';
+    final actorId = await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin', 'accountant'},
+    );
     await _client.from('reconciliation_matches').update({
       'variance_explanation': explanation,
     }).eq('id', matchId);
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'reconciliation_variance_explained',
+      targetResource: 'reconciliation_matches',
+      severity: 'low',
+      metadata: {
+        'match_id': matchId,
+        'explanation': explanation,
+      },
+      createdBy: actorId,
+    );
   }
 
   Future<void> saveTenantConfiguration({
@@ -252,6 +344,10 @@ class ReconciliationTenantService {
     required List<String> notificationChannels,
     required String updatedBy,
   }) async {
+    await _requireRoleForOrg(
+      orgId: orgId,
+      allowedRoles: const {'owner', 'admin'},
+    );
     await _client.from('tenant_configurations').upsert({
       'org_id': orgId,
       'fiscal_year_start_month': fiscalYearStartMonth,
@@ -261,6 +357,19 @@ class ReconciliationTenantService {
       'updated_at': DateTime.now().toIso8601String(),
       'updated_by': updatedBy,
     });
+    await _logAudit(
+      orgId: orgId,
+      actionType: 'tenant_configuration_updated',
+      targetResource: 'tenant_configurations',
+      severity: 'high',
+      metadata: {
+        'fiscal_year_start_month': fiscalYearStartMonth,
+        'chart_of_accounts_count': chartOfAccounts.length,
+        'filing_calendar_count': filingCalendar.length,
+        'notification_channels_count': notificationChannels.length,
+      },
+      createdBy: updatedBy,
+    );
   }
 }
 
